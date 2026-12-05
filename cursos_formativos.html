@@ -1027,7 +1027,7 @@ body.tema-claro .cal-dot.otro,body.tema-claro .desktop-event.otro {background:#e
   .desktop-table th:nth-child(1) {width:10%;}.desktop-table th:nth-child(2) {width:10%;}
   .desktop-table th:nth-child(3) {width:8%;}.desktop-table th:nth-child(4) {width:18%;}
   .desktop-table th:nth-child(5),.desktop-table th:nth-child(6) {width:12%;}
-  .desktop-table th:nth-child(7) {width:7%;}.desktop-table th:nth-child(8) {width:10%;}.desktop-table th:nth-child(9) {width:13%;}
+  .desktop-table th:nth-child(7) {width:7%;}.desktop-table th:nth-child(8) {width:18%;}
   .desktop-date strong,.desktop-place strong {font-size:12px;}
   .desktop-date span {display:none;}
   .desktop-place span {display:block;overflow:visible;font-size:11px;-webkit-line-clamp:unset;}
@@ -1185,7 +1185,7 @@ body.tema-claro .cal-dot.otro,body.tema-claro .desktop-event.otro {background:#e
                 <option value="instructor">Instructor</option>
                 <option value="estado">Estado</option>
                 <option value="horas">Horas</option>
-                <option value="docs">Documentación</option>
+                <option value="docs">Acciones</option>
               </select>
               <button class="desktop-chip" id="desktopSortDir" onclick="toggleDesktopSortDir()">Ascendente</button>
             </div>
@@ -1201,9 +1201,8 @@ body.tema-claro .cal-dot.otro,body.tema-claro .desktop-event.otro {background:#e
                   <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('lugar')">Lugar <span class="desktop-sort-arrow" data-sort-arrow="lugar"></span></button></th>
                   <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('solicitante')">Solicitante <span class="desktop-sort-arrow" data-sort-arrow="solicitante"></span></button></th>
                   <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('instructor')">Instructor <span class="desktop-sort-arrow" data-sort-arrow="instructor"></span></button></th>
-                  <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('docs')">Docs <span class="desktop-sort-arrow" data-sort-arrow="docs"></span></button></th>
-                  <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('estado')">Estado <span class="desktop-sort-arrow" data-sort-arrow="estado"></span></button></th>
-                  <th>Acciones</th>
+                  <th class="sortable"><button class="desktop-th-btn" onclick="setDesktopSort('docs')">Acciones <span class="desktop-sort-arrow" data-sort-arrow="docs"></span></button></th>
+                  <th>Opciones</th>
                 </tr>
               </thead>
               <tbody id="desktopRows"></tbody>
@@ -1440,7 +1439,7 @@ body.tema-claro .cal-dot.otro,body.tema-claro .desktop-event.otro {background:#e
 const CLIENT_ID = '756258617711-pqe3js4qqshdsfmr7of7d3ga0r6r9kd9.apps.googleusercontent.com';
 const SHEET_ID  = '1ss-INGy2LgBaREteyrPQB35AiAzgTpecrRKUfE8oxp0';
 const TAB       = 'CURSOS';   // nombre exacto de la pestaña
-const SCOPES    = 'https://www.googleapis.com/auth/spreadsheets';
+const SCOPES    = 'openid email https://www.googleapis.com/auth/spreadsheets';
 const DISCOVERY = 'https://sheets.googleapis.com/$discovery/rest?version=v4';
 
 // Columnas del sheet (posiciones fijas, 0-indexed):
@@ -1555,6 +1554,16 @@ function entrar() {
         // Keep access tokens out of logs.
         if (!resp.error) cursoGoogleExpiry = Date.now() + Number(resp.expires_in || 3600)*1000;
         if (resp.error) { setSyncError('Error de autorización'); resetLogin(); return; }
+        try {
+          const profile = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {headers:{Authorization:'Bearer '+resp.access_token}}).then(r=>r.json());
+          const cuentas = {Fran:'franjam32@gmail.com', Julio:'juliovvi@hotmail.com'};
+          if (!profile.email_verified || profile.email?.toLowerCase() !== cuentas[usuarioActual]) throw new Error();
+        } catch {
+          gapi.client.setToken(null);
+          mostrarToast('Accede con la cuenta del gestor seleccionado');
+          resetLogin();
+          return;
+        }
         mostrarApp();
         await cargarSheets();
         cargarClientesFacturacion();
@@ -1587,7 +1596,7 @@ async function cargarSheets() {
   await ensureAnuladoColumn();
     const r = await gapi.client.sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
-      range: `${TAB}!A:P`,
+      range: `${TAB}!A:Q`,
     });
 
     const rows = r.result.values || [];
@@ -1610,6 +1619,7 @@ async function cargarSheets() {
       obs:         r[8]  || '',
       autor:       r[9]  || '',
       // Checklist gestión
+      captura: [true,'TRUE','VERDADERO'].includes(r[16]),
       docRecogida: r[11] === 'TRUE' || r[11] === true || r[11] === 'VERDADERO', // L
       docEntregada:r[12] === 'TRUE' || r[12] === true || r[12] === 'VERDADERO', // M
       factEmitida: r[13] === 'TRUE' || r[13] === true || r[13] === 'VERDADERO', // N
@@ -1644,8 +1654,8 @@ async function cargarSheets() {
 // ESCRIBIR SHEET
 // ══════════════════════════════════════════════════════════════
 function toRow(c) {
-  // Auto-marcar realizado si los 3 pasos están completos
-  const todoCompleto = c.docRecogida && c.docEntregada && c.factEmitida;
+  // Auto-marcar realizado si las 4 acciones están completos
+  const todoCompleto = c.docRecogida && c.captura && c.docEntregada && c.factEmitida;
   return [
     (c.realizado || todoCompleto) ? true : false, // A: REALIZADO
     c.fecha,                          // B: FECHA
@@ -1663,6 +1673,7 @@ function toRow(c) {
     c.factEmitida  ? true : false,    // N: FACT_EMITIDA
     empresaCurso(c),                   // O: EMPRESA
     c.anulado ? true : false,          // P: ANULADO
+    Boolean(c.captura),
   ];
 }
 
@@ -1687,7 +1698,7 @@ async function appendRow(c) {
   // 1. Añadir la fila al final
   await gapi.client.sheets.spreadsheets.values.append({
     spreadsheetId: SHEET_ID,
-    range: `${TAB}!A:P`,
+    range: `${TAB}!A:Q`,
     valueInputOption: 'USER_ENTERED',
     insertDataOption: 'INSERT_ROWS',
     resource: { values: [toRow(c)] },
@@ -1737,7 +1748,7 @@ async function ordenarPorFecha() {
             startRowIndex: 1,        // fila 2 (excluye cabecera)
             endRowIndex: totalRows,
             startColumnIndex: 0,
-            endColumnIndex: 16
+            endColumnIndex: 17
           },
           sortSpecs: [{
             dimensionIndex: 1,       // columna B = FECHA
@@ -1755,7 +1766,7 @@ async function updateRow(c) {
   if (!c._row) { await appendRow(c); return; }
   await gapi.client.sheets.spreadsheets.values.update({
     spreadsheetId: SHEET_ID,
-    range: `${TAB}!A${c._row}:P${c._row}`,
+    range: `${TAB}!A${c._row}:Q${c._row}`,
     valueInputOption: 'USER_ENTERED',
     resource: { values: [toRow(c)] },
   });
@@ -1819,7 +1830,7 @@ function desktopVisibleCursos(datos) {
 }
 
 function desktopDocsCount(c) {
-  return [c.docRecogida, c.docEntregada, c.factEmitida].filter(Boolean).length;
+  return [c.docRecogida, c.captura, c.docEntregada, c.factEmitida].filter(Boolean).length;
 }
 
 function desktopEstadoRank(c) {
@@ -1931,9 +1942,9 @@ function estadoCurso(c) {
   if(c.anulado) return {cls:'cancelled',label:'Anulado'};
   if (c.realizado) return { cls:'ok', label:'Realizado' };
   if (!c.instructor) return { cls:'warn', label:'Sin instructor' };
-  const done = [c.docRecogida, c.docEntregada, c.factEmitida].filter(Boolean).length;
-  if (done === 3) return { cls:'ok', label:'Completo' };
-  return { cls:'', label:`Seguimiento ${done}/3` };
+  const done = [c.docRecogida, c.captura, c.docEntregada, c.factEmitida].filter(Boolean).length;
+  if (done === 4) return { cls:'ok', label:'Completo' };
+  return { cls:'', label:`Seguimiento ${done}/4` };
 }
 
 function renderDesktop(datosBase) {
@@ -1975,7 +1986,7 @@ function renderDesktopRows(datos) {
   const rows = document.getElementById('desktopRows');
   if (!rows) return;
   if (!datos.length) {
-    rows.innerHTML = `<tr><td colspan="9"><div class="desktop-empty">No hay cursos con este filtro.</div></td></tr>`;
+    rows.innerHTML = `<tr><td colspan="8"><div class="desktop-empty">No hay cursos con este filtro.</div></td></tr>`;
     return;
   }
   rows.innerHTML = datos.map(c => {
@@ -1991,8 +2002,7 @@ function renderDesktopRows(datos) {
       <td><div class="desktop-place"><strong>${escHtml(c.lugar || 'Sin ubicación')}</strong><span>${escHtml(c.obs || 'Sin observaciones')}</span></div></td>
       <td>${escHtml(personaCurso(c) || 'Sin contacto')}<div style="font-size:10px;color:var(--muted)">${escHtml(empresaCurso(c))}</div></td>
       <td>${c.instructor ? escHtml(c.instructor) : '<span style="color:#f0a850;font-weight:800">Sin instructor</span>'}</td>
-      <td><div class="desktop-docs"><div class="desktop-docs-bar"><span class="desktop-docs-fill" style="width:${Math.round(docs/3*100)}%"></span></div><span class="desktop-docs-text">${docs}/3</span></div></td>
-      <td><span class="desktop-status ${estado.cls}">${escHtml(estado.label)}</span></td>
+      <td><div class="desktop-docs"><div class="desktop-docs-bar"><span class="desktop-docs-fill" style="width:${Math.round(docs/4*100)}%"></span></div><span class="desktop-docs-text">${docs}/4</span></div></td>
       <td>
         <div class="desktop-row-actions">
           <button class="desktop-icon-btn" data-action="editar" data-idx="${idx}" title="Editar">Editar</button>
@@ -2073,9 +2083,10 @@ function renderDesktopInspector() {
       <div class="desktop-detail full"><label>Observaciones</label><div>${escHtml(c.obs || 'Sin observaciones')}</div></div>
     </div>
     <div class="desktop-checks">
-      <div class="desktop-check ${c.docRecogida?'done':''}" data-action="check" data-idx="${idx}" data-campo="docRecogida"><span>Documentación recogida</span><strong>${c.docRecogida?'OK':'Pendiente'}</strong></div>
-      <div class="desktop-check ${c.docEntregada?'done':''}" data-action="check" data-idx="${idx}" data-campo="docEntregada"><span>Documentación entregada</span><strong>${c.docEntregada?'OK':'Pendiente'}</strong></div>
-      <div class="desktop-check ${c.factEmitida?'done':''}" data-action="check" data-idx="${idx}" data-campo="factEmitida"><span>Factura emitida</span><strong>${c.factEmitida?'OK':'Pendiente'}</strong></div>
+      <div class="desktop-check ${c.docRecogida?'done':''}" data-action="check" data-idx="${idx}" data-campo="docRecogida"><span>Recoger documentación y material</span><strong>${c.docRecogida?'OK':'Pendiente'}</strong></div>
+      <div class="desktop-check ${c.captura?'done':''}" data-action="check" data-idx="${idx}" data-campo="captura"><span>Enviar captura asistentes</span><strong>${c.captura?'OK':'Pendiente'}</strong></div>
+      <div class="desktop-check ${c.factEmitida?'done':''}" data-action="check" data-idx="${idx}" data-campo="factEmitida"><span>Emitir factura</span><strong>${c.factEmitida?'OK':'Pendiente'}</strong></div>
+      <div class="desktop-check ${c.docEntregada?'done':''}" data-action="check" data-idx="${idx}" data-campo="docEntregada"><span>Entregar documentación y material</span><strong>${c.docEntregada?'OK':'Pendiente'}</strong></div>
     </div>
     <div class="desktop-panel-actions">
       <button class="btn-accion" data-action="editar" data-idx="${idx}">Editar</button>
@@ -2315,6 +2326,7 @@ async function guardarCurso() {
     lugar:       document.getElementById('fLugar').value.trim(),
     solicitante: solicitanteSel,
     empresa:     document.getElementById('fEmpresa').value.trim(),
+    captura: existente?.captura || false,
     docRecogida: existente?.docRecogida || false,
     docEntregada: existente?.docEntregada || false,
     factEmitida: existente?.factEmitida || false,
@@ -2348,6 +2360,7 @@ async function toggleRealizadoCurso(idx) {
     ...original,
     realizado:    !original.realizado,
     // Al deshacer → resetear los 3 checks
+    captura: deshaciendo ? false : original.captura,
     docRecogida:  deshaciendo ? false : original.docRecogida,
     docEntregada: deshaciendo ? false : original.docEntregada,
     factEmitida:  deshaciendo ? false : original.factEmitida,
@@ -2757,12 +2770,13 @@ function editarDesdeCal(idx) {
 // ══════════════════════════════════════════════════════════════
 function renderChecklist(c, idx) {
   const pasos = [
-    { key:'docRecogida',  label:'Documentación recogida',  icon:'📥' },
-    { key:'docEntregada', label:'Documentación entregada', icon:'📤' },
-    { key:'factEmitida',  label:'Factura emitida',         icon:'🧾' },
+    { key:'docRecogida',  label:'Recoger documentación y material',  icon:'📥' },
+    { key:'captura', label:'Enviar captura asistentes', icon:'📷' },
+    { key:'factEmitida',  label:'Emitir factura',         icon:'🧾' },
+    { key:'docEntregada', label:'Entregar documentación y material', icon:'📤' },
   ];
   const completados = pasos.filter(p => c[p.key]).length;
-  const todoOk = completados === 3;
+  const todoOk = completados === pasos.length;
 
   const items = pasos.map(p => `
     <div class="check-item ${c[p.key]?'done':''}" data-action="check" data-idx="${idx}" data-campo="${p.key}">
@@ -2786,7 +2800,7 @@ async function toggleCheck(e, idx, campo) {
   if(c.anulado) return mostrarToast("Reactiva antes el curso","#a36a00");
   // Toggle local inmediato
   c[campo] = !c[campo];
-  const todoCompleto = c.docRecogida && c.docEntregada && c.factEmitida;
+  const todoCompleto = c.docRecogida && c.captura && c.docEntregada && c.factEmitida;
   if (todoCompleto) c.realizado = true;
 
   // Render INMEDIATO — sin esperar al Sheet
@@ -3156,14 +3170,18 @@ async function ensureAnuladoColumn() {
   const meta = await gapi.client.sheets.spreadsheets.get({spreadsheetId:SHEET_ID});
   const sh = meta.result.sheets.find(s=>s.properties.title===TAB);
   if (!sh) throw new Error('No se encuentra hoja CURSOS');
-  if(sh.properties.gridProperties.columnCount < 16)
-    await gapi.client.sheets.spreadsheets.batchUpdate({spreadsheetId:SHEET_ID,resource:{requests:[{appendDimension:{sheetId:sh.properties.sheetId,dimension:'COLUMNS',length:16-sh.properties.gridProperties.columnCount}}]}});
+  if(sh.properties.gridProperties.columnCount < 17)
+    await gapi.client.sheets.spreadsheets.batchUpdate({spreadsheetId:SHEET_ID,resource:{requests:[{appendDimension:{sheetId:sh.properties.sheetId,dimension:'COLUMNS',length:17-sh.properties.gridProperties.columnCount}}]}});
   const result = await gapi.client.sheets.spreadsheets.values.get({spreadsheetId:SHEET_ID,range:`${TAB}!P:P`});
   const rows = result.result.values||[];
   const heading = String(rows[0]?.[0]||'').trim().toUpperCase();
   if(heading && heading!=='ANULADO') throw new Error('La columna P ya contiene otro encabezado');
   if(!heading && rows.slice(1).some(v=>v[0])) throw new Error('La columna P tiene datos sin encabezado');
   if(!heading) await gapi.client.sheets.spreadsheets.values.update({spreadsheetId:SHEET_ID,range:`${TAB}!P1`,valueInputOption:'RAW',resource:{values:[['ANULADO']]}});
+  const q = await gapi.client.sheets.spreadsheets.values.get({spreadsheetId:SHEET_ID,range:TAB+'!Q:Q'});
+  const values = q.result.values || [];
+  if (values.length && values[0]?.[0] !== 'CAPTURA_ASISTENTES') throw new Error('Revisa la columna Q antes de guardar');
+  if (!values.length) await gapi.client.sheets.spreadsheets.values.update({spreadsheetId:SHEET_ID,range:TAB+'!Q1',valueInputOption:'RAW',resource:{values:[['CAPTURA_ASISTENTES']]}});
   anuladoColumnReady=true;
 }
 function crearFactura(idx) {
