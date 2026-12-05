@@ -333,12 +333,15 @@
 
 <script>
 const CLIENT_ID  = '756258617711-pqe3js4qqshdsfmr7of7d3ga0r6r9kd9.apps.googleusercontent.com';
-const SHEET_ID   = '1ss-INGy2LgBaREteyrPQB35AiAzgTpecrRKUfE8oxp0';
-const SCOPES     = 'https://www.googleapis.com/auth/spreadsheets';
-const DISCOVERY  = 'https://sheets.googleapis.com/$discovery/rest?version=v4';
-const TAB_CURSOS = 'CURSOS';
-const TAB_INS    = 'INSTRUCTORES';
-
+const API_INSTRUCTORES = ''; // URL /exec del despliegue de instructores
+let accessToken = '';
+async function consultar(datos) {
+  if (!API_INSTRUCTORES) throw new Error('El portal de instructores está pendiente de activación.');
+  const response = await fetch(API_INSTRUCTORES, {method:'POST',body:JSON.stringify({...datos,token:accessToken})});
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.error || 'Acceso denegado');
+  return result;
+}
 let cursos=[], misCursos=[], filtroActivo='todos';
 let usuarioActual='', emailActual='';
 let gapiOk=false, gisOk=false, tokenClient=null, syncTimer=null;
@@ -368,62 +371,26 @@ function entrar() {
 }
 
 function cargarGoogleAPI() {
-  const s1 = document.createElement('script');
-  s1.src = 'https://apis.google.com/js/api.js';
-  s1.onload = () => {
-    gapi.load('client', async () => {
-      await gapi.client.init({ discoveryDocs:[DISCOVERY] });
-      gapiOk = true; tryAuth();
-    });
-  };
-  document.head.appendChild(s1);
-
-  const s2 = document.createElement('script');
-  s2.src = 'https://accounts.google.com/gsi/client';
-  s2.onload = () => {
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID, scope: SCOPES,
-      callback: async (resp) => {
-        if (resp.error) { mostrarErrorLogin('Error de autenticación con Google.'); return; }
-        await verificarEmailEnSheet();
-      },
-    });
-    gisOk = true; tryAuth();
-  };
-  document.head.appendChild(s2);
-}
-
-function tryAuth() { if (gapiOk && gisOk) tokenClient.requestAccessToken({ prompt:'select_account' }); }
-
-// ── VERIFICAR EMAIL EN HOJA INSTRUCTORES ─────────────────────
-async function verificarEmailEnSheet() {
-  document.getElementById('loginNote').textContent = 'Buscando tu perfil…';
-  try {
-    const r = await gapi.client.sheets.spreadsheets.values.get({
-      spreadsheetId: SHEET_ID,
-      range: `${TAB_INS}!A:B`,
-    });
-    const rows = r.result.values || [];
-    // Buscar correo (col A) ignorando cabecera y mayúsculas
-    const fila = rows.slice(1).find(row => (row[0]||'').toLowerCase().trim() === emailActual);
-
-    if (!fila) {
-      mostrarErrorLogin('Este correo no está registrado como instructor. Contacta con el administrador.');
-      return;
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.onload = () => google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID, scope:'openid email',include_granted_scopes:false,login_hint:emailActual,
+    callback: async resp => {
+      try {
+        if (!resp.access_token) throw new Error('Revisa la cuenta de Google seleccionada.');
+        accessToken = resp.access_token;
+        await leerCursos();
+        mostrarApp(); render(); iniciarAutoSync(); verificarNotificacionesPendientes();
+      } catch (e) { mostrarErrorLogin(e.message); }
     }
-
-    usuarioActual = fila[1] || emailActual;
-    mostrarApp();
-    await cargarCursos();
-    iniciarAutoSync();
-    verificarNotificacionesPendientes();
-
-  } catch(e) {
-    console.error(e);
-    mostrarErrorLogin('Error al verificar el correo. Inténtalo de nuevo.');
-  }
+  }).requestAccessToken({prompt:'select_account'});
+  document.head.appendChild(script);
 }
-
+async function leerCursos() {
+  const result = await consultar({accion:'listar'});
+  usuarioActual = result.nombre;
+  misCursos = result.cursos;
+}
 function mostrarErrorLogin(msg) {
   const err = document.getElementById('loginError');
   err.textContent = msg;
@@ -457,30 +424,7 @@ function cerrarSesion() {
 async function cargarCursos() {
   setSyncSyncing('Sincronizando…');
   try {
-    const r = await gapi.client.sheets.spreadsheets.values.get({
-      spreadsheetId: SHEET_ID,
-      range: `${TAB_CURSOS}!A:N`,
-    });
-    const rows = r.result.values || [];
-    if (rows.length <= 1) { misCursos=[]; render(); setSyncOk('Sin cursos asignados'); return; }
-
-    cursos = rows.slice(1).filter(r=>r&&r[1]).map((r,i) => ({
-      _row:  i+2,
-      realizado: r[0]==='TRUE'||r[0]===true||r[0]==='VERDADERO',
-      fecha: r[1]||'', inicio:normH(r[2]||''), fin:normH(r[3]||''),
-      curso: r[4]||'', lugar: r[5]||'',
-      instructor:r[6]||'', solicitante:r[7]||'',
-      obs:   r[8]||'', autor:r[9]||'',
-      docRecogida:  r[11]==='TRUE'||r[11]===true||r[11]==='VERDADERO',
-      docEntregada: r[12]==='TRUE'||r[12]===true||r[12]==='VERDADERO',
-      factEmitida:  r[13]==='TRUE'||r[13]===true||r[13]==='VERDADERO',
-    }));
-
-    // Filtrar solo los cursos donde el instructor coincide con el nombre del usuario
-    misCursos = cursos.filter(c =>
-      c.instructor?.toLowerCase().includes(usuarioActual.toLowerCase())
-    );
-
+    await leerCursos();
     setSyncOk(`Actualizado · ${new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`);
     render();
     programarNotificaciones();
@@ -738,7 +682,7 @@ function descargarICS() {
   const {i,f}=calDates(c); const allDay=!c.inicio||!c.fin;
   const desc=[c.solicitante&&`Solicitante: ${c.solicitante}`,c.obs&&`Notas: ${c.obs}`].filter(Boolean).join('\\n');
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TES//ES','BEGIN:VEVENT',
-    `UID:curso-${c._row}@tes`,`DTSTAMP:${now}`,
+    `UID:curso-${c.id}@tes`,`DTSTAMP:${now}`,
     allDay?`DTSTART;VALUE=DATE:${i}`:`DTSTART:${i}`,
     allDay?`DTEND;VALUE=DATE:${f}`:`DTEND:${f}`,
     `SUMMARY:${c.curso||'Formación'}: ${c.lugar||''}`,`DESCRIPTION:${desc}`,`LOCATION:${c.lugar||''}`,
@@ -906,12 +850,13 @@ function mostrarToast(msg,color='#00b880') {
 // ══════════════════════════════════════════════════════════════
 function renderChecklist(c, idx) {
   const pasos = [
-    { key:'docRecogida',  label:'Documentación recogida',  icon:'📥' },
-    { key:'docEntregada', label:'Documentación entregada', icon:'📤' },
-    { key:'factEmitida',  label:'Factura emitida',         icon:'🧾' },
+    { key:'docRecogida',  label:'Recoger documentación y material',  icon:'📥' },
+    { key:'captura', label:'Enviar captura asistentes', icon:'📷' },
+    { key:'factEmitida',  label:'Emitir factura',         icon:'🧾' },
+    { key:'docEntregada', label:'Entregar documentación y material', icon:'📤' },
   ];
   const completados = pasos.filter(p => c[p.key]).length;
-  const todoOk = completados === 3;
+  const todoOk = completados === pasos.length;
   const items = pasos.map(p => `
     <div class="check-item ${c[p.key]?'done':''}" data-action="check" data-idx="${idx}" data-campo="${p.key}">
       <div class="check-circle">${c[p.key]?'✓':''}</div>
@@ -931,7 +876,7 @@ async function toggleCheck(e, idx, campo) {
 
   // Toggle local inmediato
   c[campo] = !c[campo];
-  const todoCompleto = c.docRecogida && c.docEntregada && c.factEmitida;
+  const todoCompleto = c.docRecogida && c.captura && c.docEntregada && c.factEmitida;
   if (todoCompleto) c.realizado = true;
 
   // Render INMEDIATO — sin esperar al Sheet
@@ -941,7 +886,7 @@ async function toggleCheck(e, idx, campo) {
   // Guardar en Sheet en segundo plano
   try {
     setSyncSyncing('Guardando…');
-    await updateCurso(c);
+    await consultar({accion:'marcar',id:c.id,campo,valor:c[campo]});
     setSyncOk(`Actualizado · ${new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`);
   } catch(err) {
     // Revertir si falla
@@ -951,34 +896,6 @@ async function toggleCheck(e, idx, campo) {
     setSyncError('Error al guardar');
     mostrarToast('❌ Error','#ff6060');
   }
-}
-
-function toRow(c) {
-  const todoCompleto = c.docRecogida && c.docEntregada && c.factEmitida;
-  return [
-    (c.realizado || todoCompleto) ? true : false,
-    c.fecha, c.inicio, c.fin, c.curso, c.lugar,
-    c.instructor, c.solicitante, c.obs, c.autor,
-    c.id || '',
-    c.docRecogida  ? true : false,
-    c.docEntregada ? true : false,
-    c.factEmitida  ? true : false,
-  ];
-}
-
-async function getSheetId() {
-  const meta = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: SHEET_ID });
-  return meta.result.sheets.find(s => s.properties.title === TAB_CURSOS)?.properties.sheetId ?? 0;
-}
-
-async function updateCurso(c) {
-  if (!c._row) return;
-  await gapi.client.sheets.spreadsheets.values.update({
-    spreadsheetId: SHEET_ID,
-    range: `${TAB_CURSOS}!A${c._row}:N${c._row}`,
-    valueInputOption: 'USER_ENTERED',
-    resource: { values: [toRow(c)] },
-  });
 }
 
 // EVENT DELEGATION — iOS Safari compatible
