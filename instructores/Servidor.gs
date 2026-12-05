@@ -4,17 +4,16 @@ const COLUMNAS = {docRecogida:12,captura:17,factEmitida:14,docEntregada:13};
 const normalizar = v => String(v || '').trim().toLowerCase();
 const marcado = v => ['true','verdadero','✓'].includes(normalizar(v));
 
-function cuenta(token) {
+function cuenta_(token) {
   if (typeof token !== 'string' || !token || token.length > 4096) throw Error();
   const response = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token='+encodeURIComponent(token),{muteHttpExceptions:true});
   if (response.getResponseCode() !== 200) throw Error();
   const info = JSON.parse(response.getContentText());
-  if (info.aud !== CLIENTE || !marcado(info.email_verified) || !info.email || !(Number(info.expires_in)>0)) throw Error();
+  if (info.aud !== CLIENTE || !marcado(info.email_verified ?? info.verified_email) || !info.email || !(Number(info.expires_in)>0)) throw Error();
   return normalizar(info.email);
 }
 
-function operar(p) {
-  const email = cuenta(p.token);
+function operar_(email,p) {
   const libro = SpreadsheetApp.openById(LIBRO);
   const perfiles = libro.getSheetByName('INSTRUCTORES').getDataRange().getDisplayValues().slice(1);
   const coincidencias = perfiles.filter(r => normalizar(r[0]) === email);
@@ -50,9 +49,30 @@ function operar(p) {
   } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 
+function consultarInstructor(sesion,datos) {
+  if (!/^[a-f0-9-]{36}$/.test(sesion)) throw Error('Sesión caducada');
+  const email = CacheService.getUserCache().get('portal:'+sesion);
+  if (!email) throw Error('Vuelve a iniciar sesión.');
+  return operar_(email,datos);
+}
+
+function cerrarSesionInstructor(sesion) {
+  CacheService.getUserCache().remove('portal:'+sesion);
+}
+
+function doGet() {
+  return HtmlService.createHtmlOutput('<p>Abre el <a target="_top" href="https://franjam32.github.io/cursos-tes/cursos_instructor.html">portal de instructores</a> para acceder con tu cuenta de Google.</p>');
+}
+
 function doPost(e) {
-  let result;
-  try { result=operar(JSON.parse(e.postData.contents)); }
-  catch { result={ok:false,error:'Comprueba que tu cuenta está autorizada y vuelve a entrar.'}; }
-  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+  try {
+    const email = cuenta_(e.parameter.identidad);
+    const sesion = Utilities.getUuid();
+    const html = HtmlService.createHtmlOutputFromFile('Portal').getContent();
+    CacheService.getUserCache().put('portal:'+sesion,email,3000);
+    return HtmlService.createHtmlOutput(html.replace('<head>', '<head><meta name="sesion-instructor" content="'+sesion+'">'))
+      .addMetaTag('viewport','width=device-width, initial-scale=1').setTitle('Mis cursos · TES');
+  } catch {
+    return doGet();
+  }
 }

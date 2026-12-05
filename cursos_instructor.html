@@ -333,14 +333,11 @@
 
 <script>
 const CLIENT_ID  = '756258617711-pqe3js4qqshdsfmr7of7d3ga0r6r9kd9.apps.googleusercontent.com';
-const API_INSTRUCTORES = ''; // URL /exec del despliegue de instructores
-let accessToken = '';
-async function consultar(datos) {
-  if (!API_INSTRUCTORES) throw new Error('El portal de instructores está pendiente de activación.');
-  const response = await fetch(API_INSTRUCTORES, {method:'POST',body:JSON.stringify({...datos,token:accessToken})});
-  const result = await response.json();
-  if (!result.ok) throw new Error(result.error || 'Acceso denegado');
-  return result;
+const API_INSTRUCTORES = 'https://script.google.com/macros/s/AKfycbx_RVz_TUJKRHVwObNqnxhCSNKeFcCollebLE8pMj7yhUcxHBFdhUnsYRza46kY33sP/exec';
+const sesion = document.querySelector('meta[name="sesion-instructor"]')?.content;
+function consultar(datos) {
+  return new Promise((resolve,reject) => google.script.run.withSuccessHandler(resolve)
+    .withFailureHandler(reject).consultarInstructor(sesion,datos));
 }
 let cursos=[], misCursos=[], filtroActivo='todos';
 let usuarioActual='', emailActual='';
@@ -378,9 +375,12 @@ function cargarGoogleAPI() {
     callback: async resp => {
       try {
         if (!resp.access_token) throw new Error('Revisa la cuenta de Google seleccionada.');
-        accessToken = resp.access_token;
-        await leerCursos();
-        mostrarApp(); render(); iniciarAutoSync(); verificarNotificacionesPendientes();
+        const form = document.createElement('form');
+        form.method='post';
+        form.action=API_INSTRUCTORES;
+        const campo = document.createElement('input');
+        campo.type='hidden'; campo.name='identidad'; campo.value=resp.access_token;
+        form.appendChild(campo); document.body.appendChild(form); form.submit();
       } catch (e) { mostrarErrorLogin(e.message); }
     }
   }).requestAccessToken({prompt:'select_account'});
@@ -417,7 +417,12 @@ function cerrarSesion() {
   if (!confirm('¿Cerrar sesión?')) return;
   localStorage.removeItem('ins_email');
   localStorage.removeItem('ins_nombre');
-  location.reload();
+  if (sesion) google.script.run.cerrarSesionInstructor(sesion);
+  document.getElementById('app').style.display='none';
+  document.getElementById('loginScreen').style.display='block';
+  document.querySelector('.login-box').innerHTML='<a target="_top" href="https://franjam32.github.io/cursos-tes/cursos_instructor.html">Volver a entrar</a>';
+  clearInterval(syncTimer);
+
 }
 
 // ── CARGAR CURSOS ─────────────────────────────────────────────
@@ -479,6 +484,11 @@ function calcH(ini,fin) {
 }
 
 // ── RENDER ────────────────────────────────────────────────────
+function textoHtml(value) {
+  const span=document.createElement('span');
+  span.textContent=value;
+  return span.innerHTML;
+}
 function render() {
   const hoy=new Date(); hoy.setHours(0,0,0,0);
   const proximos=misCursos.filter(c=>{
@@ -496,9 +506,9 @@ function render() {
     const dl=dias===0?'HOY':dias===1?'MAÑANA':`EN ${dias} DÍAS`;
     const horas=proximo.inicio&&proximo.fin?calcH(proximo.inicio,proximo.fin):'';
     pw.innerHTML=`<div class="proximo-card">
-      <div class="proximo-fecha">${dl} · ${formatFecha(proximo.fecha)}</div>
-      <div class="proximo-lugar">${proximo.lugar||'Sin ubicación'}</div>
-      <div class="proximo-meta">${proximo.curso||''}${proximo.inicio&&proximo.fin?` · ${proximo.inicio}–${proximo.fin}`:''}${horas?` · ${horas}h`:''}${proximo.solicitante?` · ${proximo.solicitante}`:''}</div>
+      <div class="proximo-fecha">${dl} · ${textoHtml(formatFecha(proximo.fecha))}</div>
+      <div class="proximo-lugar">${textoHtml(proximo.lugar||'Sin ubicación')}</div>
+      <div class="proximo-meta">${textoHtml(proximo.curso||'')}${proximo.inicio&&proximo.fin?` · ${textoHtml(proximo.inicio)}–${textoHtml(proximo.fin)}`:''}${horas?` · ${horas}h`:''}${proximo.solicitante?` · ${textoHtml(proximo.solicitante)}`:''}</div>
       <div class="proximo-actions">
         <button class="btn-proximo" data-action="cal" data-idx="${misCursos.indexOf(proximo)}">📅 Añadir al calendario</button>
       </div>
@@ -537,18 +547,18 @@ function render() {
     return `<div class="curso-card tipo-${tk} ${c.realizado?'realizado':''}" data-action="detalle" data-idx="${idx}">
       <div class="card-header">
         <div style="display:flex;gap:6px;align-items:center">
-          <span class="tipo-badge tipo-${tk}">${c.curso||'—'}</span>
+          <span class="tipo-badge tipo-${tk}">${textoHtml(c.curso||'—')}</span>
           ${c.realizado?'<span class="realizado-badge">✓ Realizado</span>':''}
         </div>
-        <span class="card-fecha">${formatFecha(c.fecha)}</span>
+        <span class="card-fecha">${textoHtml(formatFecha(c.fecha))}</span>
       </div>
-      <div class="card-lugar">${c.lugar||'Sin ubicación'}</div>
+      <div class="card-lugar">${textoHtml(c.lugar||'Sin ubicación')}</div>
       <div class="card-meta">
-        ${c.inicio&&c.fin?`<span class="meta-item">🕐 ${c.inicio}–${c.fin}</span>`:''}
+        ${c.inicio&&c.fin?`<span class="meta-item">🕐 ${textoHtml(c.inicio)}–${textoHtml(c.fin)}</span>`:''}
         ${horas?`<span class="meta-item">⏱ ${horas}h</span>`:''}
-        ${c.solicitante?`<span class="meta-item">🏢 ${c.solicitante}</span>`:''}
+        ${c.solicitante?`<span class="meta-item">🏢 ${textoHtml(c.solicitante)}</span>`:''}
       </div>
-      ${!c.realizado ? renderChecklist(c, idx) : ''}
+      ${renderChecklist(c, idx)}
       <div class="card-actions">
         <button class="btn-accion" data-action="cal" data-idx="${idx}">📅 Calendario</button>
       </div>
@@ -581,17 +591,17 @@ function verDetalle(idx) {
   document.getElementById('detalleModal').innerHTML=`
     <div class="modal-handle"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;flex-wrap:wrap;gap:6px">
-      <span class="tipo-badge tipo-${tk}">${c.curso||'—'}</span>
+      <span class="tipo-badge tipo-${tk}">${textoHtml(c.curso||'—')}</span>
       ${c.realizado?'<span class="realizado-badge">✓ Realizado</span>':'<span style="font-size:11px;color:#00e5a0;font-weight:600">Pendiente</span>'}
-      <span style="font-size:12px;color:var(--muted)">${formatFecha(c.fecha)}</span>
+      <span style="font-size:12px;color:var(--muted)">${textoHtml(formatFecha(c.fecha))}</span>
     </div>
-    <div class="modal-title">${c.lugar||'Sin ubicación'}</div>
+    <div class="modal-title">${textoHtml(c.lugar||'Sin ubicación')}</div>
     ${horas?`<div class="horas-big">${horas}<span style="font-size:14px;color:var(--muted)"> h</span></div>`:''}
     <div class="detail-grid" style="margin-top:13px">
-      ${c.inicio?`<div class="detail-item"><div class="detail-label">Inicio</div><div class="detail-value">${c.inicio}</div></div>`:''}
-      ${c.fin?`<div class="detail-item"><div class="detail-label">Fin</div><div class="detail-value">${c.fin}</div></div>`:''}
-      ${c.solicitante?`<div class="detail-item full"><div class="detail-label">Solicitante</div><div class="detail-value">${c.solicitante}</div></div>`:''}
-      ${c.obs?`<div class="detail-item full"><div class="detail-label">Observaciones</div><div class="detail-value">${c.obs}</div></div>`:''}
+      ${c.inicio?`<div class="detail-item"><div class="detail-label">Inicio</div><div class="detail-value">${textoHtml(c.inicio)}</div></div>`:''}
+      ${c.fin?`<div class="detail-item"><div class="detail-label">Fin</div><div class="detail-value">${textoHtml(c.fin)}</div></div>`:''}
+      ${c.solicitante?`<div class="detail-item full"><div class="detail-label">Solicitante</div><div class="detail-value">${textoHtml(c.solicitante)}</div></div>`:''}
+      ${c.obs?`<div class="detail-item full"><div class="detail-label">Observaciones</div><div class="detail-value">${textoHtml(c.obs)}</div></div>`:''}
     </div>
     <div class="modal-footer">
       <button class="btn-cancel" onclick="cerrarDetalle()">Cerrar</button>
@@ -620,7 +630,7 @@ function renderCalendario() {
     const key=`${calAnyo}-${String(calMes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const esHoy=hoy.getDate()===d&&hoy.getMonth()===calMes&&hoy.getFullYear()===calAnyo;
     const cs=porDia[key]||[];
-    const dots=cs.map(c=>`<div class="cal-dot ${tipoKey(c.curso)}${c.realizado?' realizado':''}">${(c.curso||'').substring(0,4)}</div>`).join('');
+    const dots=cs.map(c=>`<div class="cal-dot ${tipoKey(c.curso)}${c.realizado?' realizado':''}">${textoHtml((c.curso||'').substring(0,4))}</div>`).join('');
     html+=`<div class="cal-cell ${cs.length?'':''}${esHoy?' hoy':''}" onclick="mostrarDiaCal('${key}')"><div class="cal-num">${d}</div><div class="cal-dot-wrap">${dots}</div></div>`;
   }
   html+='</div>';
@@ -636,9 +646,9 @@ function mostrarDiaCal(key) {
     ${cs.map(c=>{
       const tk=tipoKey(c.curso); const horas=c.inicio&&c.fin?calcH(c.inicio,c.fin):''; const idx=misCursos.indexOf(c);
       return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span class="tipo-badge tipo-${tk}">${c.curso||'—'}</span>${c.realizado?'<span class="realizado-badge">✓</span>':''}</div>
-        <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px">${c.lugar||'Sin ubicación'}</div>
-        <div style="font-size:12px;color:var(--muted)">${c.inicio&&c.fin?`🕐 ${c.inicio}–${c.fin}${horas?` · ${horas}h`:''}`:''} ${c.solicitante?`· ${c.solicitante}`:''}</div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span class="tipo-badge tipo-${tk}">${textoHtml(c.curso||'—')}</span>${c.realizado?'<span class="realizado-badge">✓</span>':''}</div>
+        <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px">${textoHtml(c.lugar||'Sin ubicación')}</div>
+        <div style="font-size:12px;color:var(--muted)">${c.inicio&&c.fin?`🕐 ${textoHtml(c.inicio)}–${textoHtml(c.fin)}${horas?` · ${horas}h`:''}`:''} ${c.solicitante?`· ${textoHtml(c.solicitante)}`:''}</div>
         <div style="margin-top:8px"><button class="btn-proximo" data-action="caldetalle" data-idx="${idx}">📅 Añadir al calendario</button></div>
       </div>`;
     }).join('')}
@@ -652,7 +662,7 @@ function abrirCalModal(idx) {
   const c=misCursos[idx]; if(!c||!c.fecha) return;
   _calCurso=c;
   const horas=c.inicio&&c.fin?calcH(c.inicio,c.fin):'';
-  document.getElementById('calInfo').innerHTML=`<strong style="color:var(--text)">${c.curso||'Curso'}: ${c.lugar||''}</strong><br>${formatFecha(c.fecha)}${c.inicio&&c.fin?` · ${c.inicio}–${c.fin}`:''}${horas?` · ${horas}h`:''}`;
+  document.getElementById('calInfo').innerHTML=`<strong style="color:var(--text)">${textoHtml(c.curso||'Curso')}: ${textoHtml(c.lugar||'')}</strong><br>${textoHtml(formatFecha(c.fecha))}${c.inicio&&c.fin?` · ${textoHtml(c.inicio)}–${textoHtml(c.fin)}`:''}${horas?` · ${horas}h`:''}`;
   document.getElementById('calOverlay').classList.add('open');
   document.body.style.overflow='hidden';
 }
@@ -898,6 +908,12 @@ async function toggleCheck(e, idx, campo) {
   }
 }
 
+if (sesion) {
+  leerCursos().then(() => {
+    mostrarApp(); render(); iniciarAutoSync(); verificarNotificacionesPendientes();
+    setSyncOk('Actualizado');
+  }).catch(() => mostrarErrorLogin('Sesión caducada o cuenta sin acceso. Vuelve a abrir el enlace de instructores.'));
+}
 // EVENT DELEGATION — iOS Safari compatible
 document.addEventListener('click', function(e) {
   const el = e.target.closest('[data-action]');
