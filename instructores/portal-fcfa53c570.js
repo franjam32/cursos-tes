@@ -598,7 +598,39 @@ document.addEventListener('click', function(e) {
 
 function iniciarTemaInstructor() {
   const estilo=document.createElement('style');
-  estilo.textContent=":root[data-tema=\"claro\"] {\n  color-scheme:light; --bg:#f1f5f8; --bg2:#fff; --bg3:#eaf0f4; --border:#bac9d0;\n  --text:#192d38; --muted:#4e6470; --accent:#00694d; --success:#00694d; --accent2:#61488a;\n}\n[data-tema=\"claro\"] .header,[data-tema=\"claro\"] .sync-bar {background:var(--bg2);border-color:var(--border)}\n[data-tema=\"claro\"] .curso-card {background:white;color:var(--text)}\n[data-tema=\"claro\"] :is(.sync-user,.logo span,.login-logo span,.summary-value,.proximo-card::before,.proximo-fecha,.btn-proximo,.realizado-badge,.btn-accion,.cal-cell.hoy .cal-num,.checklist-completo,.tipo-badge.tipo-ppaa,.cal-dot.ppaa) {color:#006649}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-desa,.cal-dot.desa) {color:#125581}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-svb,.cal-dot.svb) {color:#7a450a}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-tpc,.cal-dot.tpc,.login-error) {color:#9e342c}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-amv,.cal-dot.amv,.horas-big,.install-hint,.summary-value[style]) {color:#674684!important}\n[data-tema=\"claro\"] :is(.tab.active,.btn-entrar,.btn-save,.check-item.done .check-circle) {background:#00694d;color:white}\n.tema-instructor {border:1px solid var(--border);border-radius:8px;color:var(--text);background:var(--bg2);padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}\n.login-screen .tema-instructor {position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:16px}";
+  estilo.textContent=`:root[data-tema="claro"] {
+  color-scheme:light; --bg:#f4efe4; --bg2:#ffffff; --bg3:#edf0f5; --border:#748195;
+  --text:#122239; --muted:#35465c; --accent:#173d70; --success:#165039; --accent2:#503376;
+}
+[data-tema="claro"] .header {background:#17304e;border-color:#0d2038}
+[data-tema="claro"] :is(.header .logo,.header .logo span) {color:white}
+[data-tema="claro"] :is(.tab,.header .btn-icono,.header .tema-instructor) {background:#fff;color:#17304e;border-color:#a6b0bd}
+[data-tema="claro"] .tab.active {background:#ffd264;color:#17263a;border-color:#ffd264}
+[data-tema="claro"] .sync-bar {background:#e5e9f0;color:var(--text);border-color:var(--border)}
+[data-tema="claro"] :is(.btn-entrar,.btn-save,.notif-banner-btn,.toast) {background:#173d70;color:white}
+[data-tema="claro"] .curso-card {background:white;color:var(--text);border-color:var(--border)}
+[data-tema="claro"] :is(.curso-card.realizado,.cal-dot.realizado,.proximo-card::before) {opacity:1}
+[data-tema="claro"] :is(.sync-user,.logo span,.login-logo span,.summary-value,.btn-accion,.cal-cell.hoy .cal-num) {color:#173d70}
+[data-tema="claro"] :is(.btn-accion,.btn-proximo) {border-color:#62758e;background:#edf2fa;color:#173d70}
+[data-tema="claro"] :is(.proximo-card,.notif-banner) {background:#fff1c8;border-color:#8e6820}
+[data-tema="claro"] :is(.proximo-fecha,.proximo-card::before,.notif-banner-text) {color:#603900}
+[data-tema="claro"] .check-item {background:white;border-color:#748195}
+[data-tema="claro"] .check-circle {border-color:#536175}
+[data-tema="claro"] .check-item.done {background:#dfefe3;border-color:#497157}
+[data-tema="claro"] :is(.check-item.done .check-label,.checklist-completo,.realizado-badge) {color:#165039}
+[data-tema="claro"] :is(.check-item.done .check-circle,.progress-step.done,.sync-dot.ok) {background:#165039;border-color:#165039;color:white}
+[data-tema="claro"] :is(.tipo-badge.tipo-ppaa,.cal-dot.ppaa) {color:#125338;background:#def0e4}
+[data-tema="claro"] :is(.tipo-badge.tipo-desa,.cal-dot.desa) {color:#163d76;background:#deebff}
+[data-tema="claro"] :is(.tipo-badge.tipo-svb,.cal-dot.svb) {color:#663800;background:#ffebbb}
+[data-tema="claro"] :is(.tipo-badge.tipo-tpc,.cal-dot.tpc,.login-error) {color:#822327;background:#fbe2df}
+[data-tema="claro"] :is(.cal-dot.otro,.tipo-badge.tipo-otro) {color:#35465c;background:#e5e9f0}
+[data-tema="claro"] :is(.tipo-badge.tipo-amv,.cal-dot.amv,.horas-big,.install-hint,.summary-value[style]) {color:#503376!important}
+[data-tema="claro"] .cal-cell.hoy {border:2px solid #173d70}
+[data-tema="claro"] .header [title="Cerrar sesión"] {color:#822327!important}
+[data-tema="claro"] .email-input:focus {border-color:#173d70;box-shadow:0 0 0 2px #173d70}
+[data-tema="claro"] :focus-visible {outline:3px solid #9a5c00;outline-offset:2px}
+.tema-instructor {border:1px solid var(--border);border-radius:8px;color:var(--text);background:var(--bg2);padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+.login-screen .tema-instructor {position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:16px}`;
   document.head.appendChild(estilo);
   const botones=[];
   function aplicar(tema) {
