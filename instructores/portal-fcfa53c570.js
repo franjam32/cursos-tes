@@ -44,7 +44,7 @@ function cargarGoogleAPI() {
         if (!resp.access_token) throw new Error('Revisa la cuenta de Google seleccionada.');
         const form = document.createElement('form');
         form.method='post';
-        form.action=API_INSTRUCTORES;
+        form.action=API_INSTRUCTORES+'#'+document.documentElement.dataset.tema;
         const campo = document.createElement('input');
         campo.type='hidden'; campo.name='identidad'; campo.value=resp.access_token;
         form.appendChild(campo); document.body.appendChild(form); form.submit();
@@ -595,3 +595,31 @@ document.addEventListener('click', function(e) {
   else if (action === 'check')       { const campo = el.dataset.campo; toggleCheck(e, idx, campo); }
 });
 
+
+function iniciarTemaInstructor() {
+  const estilo=document.createElement('style');
+  estilo.textContent=":root[data-tema=\"claro\"] {\n  color-scheme:light; --bg:#f1f5f8; --bg2:#fff; --bg3:#eaf0f4; --border:#bac9d0;\n  --text:#192d38; --muted:#4e6470; --accent:#00694d; --success:#00694d; --accent2:#61488a;\n}\n[data-tema=\"claro\"] .header,[data-tema=\"claro\"] .sync-bar {background:var(--bg2);border-color:var(--border)}\n[data-tema=\"claro\"] .curso-card {background:white;color:var(--text)}\n[data-tema=\"claro\"] :is(.sync-user,.logo span,.login-logo span,.summary-value,.proximo-card::before,.proximo-fecha,.btn-proximo,.realizado-badge,.btn-accion,.cal-cell.hoy .cal-num,.checklist-completo,.tipo-badge.tipo-ppaa,.cal-dot.ppaa) {color:#006649}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-desa,.cal-dot.desa) {color:#125581}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-svb,.cal-dot.svb) {color:#7a450a}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-tpc,.cal-dot.tpc,.login-error) {color:#9e342c}\n[data-tema=\"claro\"] :is(.tipo-badge.tipo-amv,.cal-dot.amv,.horas-big,.install-hint,.summary-value[style]) {color:#674684!important}\n[data-tema=\"claro\"] :is(.tab.active,.btn-entrar,.btn-save,.check-item.done .check-circle) {background:#00694d;color:white}\n.tema-instructor {border:1px solid var(--border);border-radius:8px;color:var(--text);background:var(--bg2);padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}\n.login-screen .tema-instructor {position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:16px}";
+  document.head.appendChild(estilo);
+  const botones=[];
+  function aplicar(tema) {
+    document.documentElement.dataset.tema=tema;
+    for (const boton of botones) {
+      boton.textContent=tema==='claro'?'☾ Oscuro':'☀ Claro';
+      boton.setAttribute('aria-label',tema==='claro'?'Cambiar a vista oscura':'Cambiar a vista clara');
+    }
+    try { localStorage.setItem('tema_instructor',tema); } catch {}
+  }
+  for (const destino of [document.querySelector('.login-screen'),document.querySelector('.header-top > div:last-child')]) {
+    const boton=document.createElement('button');
+    boton.type='button'; boton.className='tema-instructor';
+    boton.onclick=()=>aplicar(document.documentElement.dataset.tema==='claro'?'oscuro':'claro');
+    destino.prepend(boton); botones.push(boton);
+  }
+  let tema='claro';
+  try { if(localStorage.getItem('tema_instructor')==='oscuro') tema='oscuro'; } catch {}
+  aplicar(tema);
+  if(sesion) google.script.url.getLocation(loc=>{
+    if(['claro','oscuro'].includes(loc.hash)) aplicar(loc.hash);
+  });
+}
+iniciarTemaInstructor();
